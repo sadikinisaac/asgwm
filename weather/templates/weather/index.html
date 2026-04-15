@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>SG Weather Map</title>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background: #000;
+            overflow: hidden;
+            position: fixed;
+            width: 100%;
+            height: 100%;
+        }
+        
+        #map {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+        
+        /* Mobile-friendly info panel - at the top on mobile */
+        .info-panel {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            right: 12px;
+            z-index: 1000;
+            background: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-radius: 16px;
+            padding: 12px 16px;
+            color: white;
+            pointer-events: none;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        
+        .info-panel h1 {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        .info-panel h1 span {
+            font-size: 20px;
+        }
+        
+        .info-panel p {
+            font-size: 12px;
+            opacity: 0.8;
+            margin-top: 4px;
+        }
+        
+        .update-time {
+            font-size: 10px;
+            opacity: 0.6;
+            margin-top: 6px;
+            font-family: monospace;
+        }
+        
+        /* Refresh button - mobile friendly */
+        .refresh-btn {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            z-index: 1000;
+            background: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.2);
+            color: white;
+            padding: 10px 14px;
+            border-radius: 30px;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            pointer-events: auto;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        .refresh-btn:active {
+            transform: scale(0.95);
+            background: rgba(255,255,255,0.2);
+        }
+        
+        /* Status bar - bottom */
+        .status {
+            position: absolute;
+            bottom: 12px;
+            left: 12px;
+            right: 12px;
+            z-index: 1000;
+            background: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-radius: 30px;
+            padding: 10px 16px;
+            color: white;
+            font-size: 12px;
+            text-align: center;
+            pointer-events: none;
+            font-family: monospace;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        
+        /* Legend - collapsible for mobile */
+        .legend {
+            position: absolute;
+            bottom: 70px;
+            right: 12px;
+            z-index: 1000;
+            background: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-radius: 16px;
+            padding: 0;
+            pointer-events: auto;
+            border: 1px solid rgba(255,255,255,0.2);
+            transition: all 0.3s ease;
+            max-width: 200px;
+        }
+        
+        .legend-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 14px;
+            cursor: pointer;
+            user-select: none;
+        }
+        
+        .legend-header h4 {
+            font-size: 12px;
+            color: white;
+            font-weight: 500;
+        }
+        
+        .legend-header span {
+            color: white;
+            font-size: 12px;
+            transition: transform 0.3s ease;
+        }
+        
+        .legend-header span.collapsed {
+            transform: rotate(180deg);
+        }
+        
+        .legend-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease;
+            padding: 0 14px;
+        }
+        
+        .legend-content.show {
+            max-height: 300px;
+            padding: 0 14px 12px 14px;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin: 8px 0;
+            gap: 10px;
+        }
+        
+        .color-box {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+        
+        .legend-item span {
+            font-size: 11px;
+            color: white;
+        }
+        
+        /* Custom marker styles - larger for touch */
+        .custom-marker {
+            cursor: pointer;
+        }
+        
+        /* Popup styling for mobile */
+        .leaflet-popup-content {
+            font-size: 14px;
+            min-width: 180px;
+        }
+        
+        .leaflet-popup-content h3 {
+            font-size: 16px;
+            margin-bottom: 8px;
+            color: #e74c3c;
+        }
+        
+        .leaflet-popup-content p {
+            margin: 5px 0;
+            font-size: 13px;
+        }
+        
+        /* Loading overlay */
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.8);
+            z-index: 2000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 16px;
+            transition: opacity 0.3s ease;
+        }
+        
+        .loading-overlay.hide {
+            opacity: 0;
+            pointer-events: none;
+        }
+        
+        .spinner {
+            width: 44px;
+            height: 44px;
+            border: 3px solid rgba(255,255,255,0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        .loading-overlay p {
+            color: white;
+            font-size: 14px;
+        }
+        
+        /* Hide leaflet controls on very small screens if needed */
+        @media (max-width: 480px) {
+            .leaflet-control-zoom {
+                bottom: 20px;
+                top: auto;
+            }
+        }
+        
+        /* Safe area for notched phones */
+        @supports (padding: max(0px)) {
+            .info-panel {
+                top: max(12px, env(safe-area-inset-top));
+                left: max(12px, env(safe-area-inset-left));
+                right: max(12px, env(safe-area-inset-right));
+            }
+            
+            .refresh-btn {
+                top: max(12px, env(safe-area-inset-top));
+                right: max(12px, env(safe-area-inset-right));
+            }
+            
+            .status {
+                bottom: max(12px, env(safe-area-inset-bottom));
+                left: max(12px, env(safe-area-inset-left));
+                right: max(12px, env(safe-area-inset-right));
+            }
+            
+            .legend {
+                bottom: calc(70px + env(safe-area-inset-bottom));
+                right: max(12px, env(safe-area-inset-right));
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Loading overlay -->
+    <div id="loadingOverlay" class="loading-overlay">
+        <div class="spinner"></div>
+        <p>Loading Singapore Weather...</p>
+    </div>
+    
+    <!-- Info Panel -->
+    <div class="info-panel">
+        <h1>
+            <span>🇸🇬</span> 
+            SG Weather Map
+        </h1>
+        <p>2-hour weather forecast • Tap markers for details</p>
+        <div id="updateInfo" class="update-time">Loading forecast...</div>
+    </div>
+    
+    <!-- Refresh Button -->
+    <button class="refresh-btn" id="refreshBtn">
+        🔄 Refresh
+    </button>
+    
+    <!-- Status -->
+    <div class="status" id="status">
+        ⏳ Loading weather data...
+    </div>
+    
+    <!-- Collapsible Legend -->
+    <div class="legend" id="legend">
+        <div class="legend-header" id="legendHeader">
+            <h4>Weather Legend</h4>
+            <span id="legendArrow">▼</span>
+        </div>
+        <div class="legend-content" id="legendContent">
+            <div class="legend-item"><div class="color-box" style="background: #FFD700;"></div><span>☀️ Fair / Sunny</span></div>
+            <div class="legend-item"><div class="color-box" style="background: #87CEEB;"></div><span>⛅ Partly Cloudy</span></div>
+            <div class="legend-item"><div class="color-box" style="background: #808080;"></div><span>☁️ Cloudy</span></div>
+            <div class="legend-item"><div class="color-box" style="background: #4169E1;"></div><span>🌧️ Rain</span></div>
+            <div class="legend-item"><div class="color-box" style="background: #00008B;"></div><span>💧 Heavy Rain</span></div>
+            <div class="legend-item"><div class="color-box" style="background: #8B4513;"></div><span>⛈️ Thundery</span></div>
+            <div class="legend-item"><div class="color-box" style="background: #A9A9A9;"></div><span>🌫️ Hazy</span></div>
+        </div>
+    </div>
+
+    <div id="map"></div>
+
+    <!-- Leaflet JavaScript -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <script>
+        // Weather condition to color mapping
+        const weatherColors = {
+            'Fair': '#FFD700',
+            'Fair (Day)': '#FFD700',
+            'Fair (Night)': '#DAA520',
+            'Fair and Warm': '#FFA500',
+            'Partly Cloudy': '#87CEEB',
+            'Partly Cloudy (Day)': '#87CEEB',
+            'Partly Cloudy (Night)': '#708090',
+            'Cloudy': '#808080',
+            'Hazy': '#A9A9A9',
+            'Slightly Hazy': '#BEBEBE',
+            'Light Rain': '#4169E1',
+            'Moderate Rain': '#3159D1',
+            'Heavy Rain': '#00008B',
+            'Passing Showers': '#4A90D9',
+            'Light Showers': '#5BA0E9',
+            'Showers': '#3A80C9',
+            'Heavy Showers': '#2A70B9',
+            'Thundery Showers': '#8B4513',
+            'Heavy Thundery Showers': '#6B3310',
+            'Windy': '#90EE90',
+            'Mist': '#C0C0C0'
+        };
+        
+        // Initialize map centered on Singapore
+        const map = L.map('map').setView([1.3521, 103.8198], 11);
+        
+        // Add base tile layer
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>',
+            subdomains: 'abcd',
+            maxZoom: 19
+        }).addTo(map);
+        
+        let markersLayer = L.layerGroup().addTo(map);
+        
+        // Function to get color based on weather condition
+        function getWeatherColor(forecast) {
+            if (weatherColors[forecast]) {
+                return weatherColors[forecast];
+            }
+            
+            const lowerForecast = forecast.toLowerCase();
+            if (lowerForecast.includes('rain') || lowerForecast.includes('shower')) return '#4169E1';
+            if (lowerForecast.includes('cloud')) return '#808080';
+            if (lowerForecast.includes('fair')) return '#FFD700';
+            if (lowerForecast.includes('sunny')) return '#FFD700';
+            if (lowerForecast.includes('thunder')) return '#8B4513';
+            if (lowerForecast.includes('hazy')) return '#A9A9A9';
+            
+            return '#95A5A6';
+        }
+        
+        // Function to get weather icon
+        function getWeatherIcon(forecast) {
+            const lower = forecast.toLowerCase();
+            if (lower.includes('rain') || lower.includes('shower')) return '🌧️';
+            if (lower.includes('cloud')) return '☁️';
+            if (lower.includes('fair')) return '☀️';
+            if (lower.includes('sunny')) return '☀️';
+            if (lower.includes('thunder')) return '⛈️';
+            if (lower.includes('hazy')) return '🌫️';
+            if (lower.includes('wind')) return '💨';
+            return '🌡️';
+        }
+        
+        // Update status with auto-hide
+        let statusTimeout;
+        function updateStatus(message, isError = false) {
+            const statusEl = document.getElementById('status');
+            statusEl.innerHTML = message;
+            statusEl.style.background = isError ? 'rgba(255,0,0,0.75)' : 'rgba(0,0,0,0.75)';
+            
+            if (statusTimeout) clearTimeout(statusTimeout);
+            if (!isError) {
+                statusTimeout = setTimeout(() => {
+                    if (document.getElementById('status').innerHTML === message) {
+                        document.getElementById('status').innerHTML = '✅ Weather loaded | ' + new Date().toLocaleTimeString();
+                        document.getElementById('status').style.background = 'rgba(0,0,0,0.75)';
+                    }
+                }, 3000);
+            }
+        }
+        
+        // Hide loading overlay
+        function hideLoading() {
+            const overlay = document.getElementById('loadingOverlay');
+            overlay.classList.add('hide');
+            setTimeout(() => {
+                overlay.style.display = 'none';
+            }, 300);
+        }
+        
+        // Fetch weather forecast data
+        function fetchWeatherData() {
+            updateStatus('🔄 Fetching weather data...');
+            
+            fetch('/api/forecast/')
+                .then(response => response.json())
+                .then(data => {
+                    hideLoading();
+                    
+                    if (data.success) {
+                        displayWeatherOnMap(data);
+                        updateStatus('✅ Weather loaded');
+                        
+                        if (data.update_time) {
+                            const updateDate = new Date(data.update_time);
+                            const timeStr = updateDate.toLocaleTimeString('en-SG', { hour: '2-digit', minute: '2-digit' });
+                            document.getElementById('updateInfo').innerHTML = `Last updated: ${timeStr}`;
+                        }
+                    } else {
+                        updateStatus('❌ API Error', true);
+                        console.error('API Error:', data.error);
+                    }
+                })
+                .catch(error => {
+                    hideLoading();
+                    updateStatus('❌ Network Error - Check server', true);
+                    console.error('Fetch error:', error);
+                });
+        }
+        
+        // Display weather data on map
+        function displayWeatherOnMap(data) {
+            markersLayer.clearLayers();
+            
+            const areas = data.areas || [];
+            const forecasts = data.forecasts || [];
+            
+            // Create forecast lookup map
+            const forecastMap = {};
+            forecasts.forEach(f => {
+                forecastMap[f.area] = f.forecast;
+            });
+            
+            let addedCount = 0;
+            
+            areas.forEach(area => {
+                const areaName = area.name;
+                const coords = area.label_location;
+                const forecast = forecastMap[areaName] || 'Unknown';
+                const color = getWeatherColor(forecast);
+                const icon = getWeatherIcon(forecast);
+                
+                if (coords && coords.latitude && coords.longitude) {
+                    // Larger touch-friendly marker for mobile
+                    const customIcon = L.divIcon({
+                        className: 'custom-marker',
+                        html: `<div style="background-color: ${color}; width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 2px solid white; box-shadow: 0 2px 10px rgba(0,0,0,0.3); font-size: 20px; transition: transform 0.1s ease;">${icon}</div>`,
+                        iconSize: [38, 38],
+                        popupAnchor: [0, -19]
+                    });
+                    
+                    const marker = L.marker([coords.latitude, coords.longitude], { icon: customIcon })
+                        .bindPopup(`
+                            <div style="min-width: 180px; font-family: -apple-system, sans-serif;">
+                                <h3 style="margin: 0 0 8px 0; color: #e74c3c; font-size: 16px;">📍 ${areaName}</h3>
+                                <p style="margin: 6px 0; font-size: 14px;"><strong>Weather:</strong> ${forecast}</p>
+                                <p style="margin: 6px 0; font-size: 14px;"><strong>${icon}</strong></p>
+                                <hr style="margin: 8px 0;">
+                                <p style="margin: 5px 0; font-size: 11px; color: #666;">Valid for next 2 hours</p>
+                                <p style="margin: 5px 0; font-size: 10px; color: #999;">Source: NEA / data.gov.sg</p>
+                            </div>
+                        `);
+                    
+                    marker.addTo(markersLayer);
+                    addedCount++;
+                }
+            });
+            
+            console.log(`Added ${addedCount} weather markers`);
+            
+            // Set appropriate zoom level for Singapore
+            const singaporeBounds = L.latLngBounds([
+                [1.22, 103.62],
+                [1.48, 104.10]
+            ]);
+            map.fitBounds(singaporeBounds);
+        }
+        
+        // Legend toggle for mobile
+        const legendHeader = document.getElementById('legendHeader');
+        const legendContent = document.getElementById('legendContent');
+        const legendArrow = document.getElementById('legendArrow');
+        
+        legendHeader.addEventListener('click', () => {
+            legendContent.classList.toggle('show');
+            legendArrow.style.transform = legendContent.classList.contains('show') ? 'rotate(180deg)' : 'rotate(0deg)';
+        });
+        
+        // Refresh button
+        document.getElementById('refreshBtn').addEventListener('click', () => {
+            fetchWeatherData();
+        });
+        
+        // Load weather data on page load
+        fetchWeatherData();
+        
+        // Refresh every 10 minutes
+        setInterval(fetchWeatherData, 600000);
+        
+        // Optional: Add touch feedback for markers
+        map.on('popupopen', function() {
+            // Small haptic feedback simulation (vibrate if supported)
+            if (window.navigator && window.navigator.vibrate) {
+                window.navigator.vibrate(50);
+            }
+        });
+    </script>
+</body>
+</html>
